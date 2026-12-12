@@ -77,7 +77,9 @@ export function hostRegistrar(o: {
     });
   let cancel: (() => void) | undefined;
   let stopped = false;
+  let latest = 0;
   const register = async (): Promise<boolean> => {
+    const mine = ++latest;
     cancel?.();
     cancel = undefined;
     let status = 0;
@@ -94,6 +96,7 @@ export function hostRegistrar(o: {
       o.log(`register with ${o.doorUrl} failed: ${String(e instanceof Error ? e.message : e).slice(0, 160)}`);
     }
     if (status === 202) return true;
+    if (mine !== latest) return false;
     if (status !== 0) o.log(`register with ${o.doorUrl} answered ${status}; trying again in ${REGISTER_RETRY_MS / 1000} s`);
     if (!stopped) cancel = schedule(() => void register(), REGISTER_RETRY_MS);
     return false;
