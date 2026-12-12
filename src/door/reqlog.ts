@@ -93,7 +93,10 @@ export function fileRequestSink(file: string, maxBytes: number = REQUEST_LOG_MAX
     const line = `${JSON.stringify(e)}\n`;
     const bytes = Buffer.byteLength(line);
     if (size > 0 && size + bytes > maxBytes) {
-      renameSync(file, `${file}.1`);
+      try {
+        renameSync(file, `${file}.1`);
+      } catch {
+      }
       size = 0;
     }
     appendFileSync(file, line, { mode: 0o600 });
