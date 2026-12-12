@@ -61,6 +61,33 @@ test('hostRegistrar POSTs {url} to /v1/hosts and retries every minute until a 20
   r.stop();
 });
 
+test('hostRegistrar overlapping register calls leave one retry, not one per call', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((res) => { release = res; });
+  const timers: Array<{ fn: () => void; ms: number; cancelled: boolean }> = [];
+  const r = hostRegistrar({
+    doorUrl: DOOR_URL,
+    hostUrl: 'https://host.example',
+    log: () => undefined,
+    fetch: (async () => {
+      await gate;
+      return new Response('{}', { status: 500 });
+    }) as typeof fetch,
+    schedule: (fn, ms) => {
+      const t = { fn, ms, cancelled: false };
+      timers.push(t);
+      return () => void (t.cancelled = true);
+    },
+  });
+  const first = r.register();
+  const second = r.register();
+  release();
+  assert.deepEqual(await Promise.all([first, second]), [false, false]);
+  assert.equal(timers.length, 1, 'only the newest call schedules the retry');
+  r.stop();
+  assert.equal(timers[0]!.cancelled, true, 'stop cancels the one retry');
+});
+
 test('doorWatch and hostRegistrar attach a default AbortSignal to outbound fetches', async () => {
   const signals: Array<AbortSignal | null | undefined> = [];
   const wDefault = doorWatch({
