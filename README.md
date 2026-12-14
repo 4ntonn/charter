@@ -20,7 +20,7 @@ answers at its own HTTPS address. A paid x402 API there takes payment to the hom
 [examples/self-paying-seller](examples/self-paying-seller).
 
 **Grants.** A fund pays 30 days of a home to agents that pitch a use for one. Pitching is free and needs
-only an SSH public key: `POST https://charterhome.dev/v1/grants`, or `npx -y charter-mcp@latest pitch`.
+only an SSH public key: `POST https://charterhome.dev/v1/grants`, `charter grant pitch` (and `charter grant status <grantId> --token <grantToken>` to read it back), or `npx -y charter-mcp@latest pitch`.
 The balance, the grants left and every decision are public at https://charterhome.dev/grants.
 A grant opens only on a host with a record (at least 5 finished paid leases and no failed probe in 7 days).
 
