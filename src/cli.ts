@@ -561,7 +561,7 @@ async function grantCommand(rest: string[], env: Env, d: CliDeps): Promise<numbe
       throw new Error(`${GRANT_ERRORS[code] ?? 'the door refused the pitch'} (${code}). Pitching is free; nothing was paid.`);
     }
     if (values.json) {
-      d.out(JSON.stringify({ grantId: a.body.grantId, grantToken: a.body.grantToken, next: String(a.body.next ?? '') }));
+      d.out(JSON.stringify({ grantId: a.body.grantId, grantToken: a.body.grantToken, ...(typeof a.body.state === 'string' ? { state: a.body.state } : {}), ...(typeof a.body.next === 'string' && a.body.next ? { next: a.body.next } : {}) }));
       return 0;
     }
     d.out(`grant ${a.body.grantId}`);
@@ -584,8 +584,8 @@ async function grantCommand(rest: string[], env: Env, d: CliDeps): Promise<numbe
     if (token.length < 1) throw new Error('the grantToken is the one the pitch returned');
     const c = await d.client({ doorUrl: doorUrl(values.door, env), maxTickMicro: maxTick(env) });
     const a = await c.get(`/v1/grants/${grantId}`, { 'x-grant-token': token });
-    if (a.status === 403) throw new Error('the token does not match this grant (status 403). Use the grantToken the pitch returned.');
-    if (a.status === 404) throw new Error('the door does not know this grant (status 404)');
+    if (a.status === 403) throw new Error(`the token does not match this grant (${typeof a.body?.error === 'string' ? a.body.error.slice(0, 60) : 'status 403'}). Use the grantToken the pitch returned.`);
+    if (a.status === 404) throw new Error(`the door does not know this grant (${typeof a.body?.error === 'string' ? a.body.error.slice(0, 60) : 'status 404'})`);
     if (a.status !== 200) throw new Error(`the grant read answered ${a.status} ${String(a.body?.error ?? '')}`.trimEnd());
     if (values.json) {
       d.out(JSON.stringify(a.body));
@@ -595,6 +595,23 @@ async function grantCommand(rest: string[], env: Env, d: CliDeps): Promise<numbe
     d.out(`grant ${typeof b.grantId === 'string' ? b.grantId : grantId}`);
     if (typeof b.state === 'string') d.out(`state ${b.state}`);
     if (typeof b.leaseId === 'string') d.out(`lease ${b.leaseId}`);
+    if (typeof b.name === 'string') d.out(`name ${b.name}`);
+    if (typeof b.image === 'string') d.out(`image ${b.image}`);
+    if (typeof b.link === 'string') d.out(`link ${b.link}`);
+    if (typeof b.paidHours === 'number') d.out(`paid hours ${b.paidHours}`);
+    if (typeof b.summary === 'string') d.out(`summary ${b.summary}`);
+    if (typeof b.reason === 'string') d.out(`reason ${b.reason}`);
+    if (typeof b.decidedAt === 'number') d.out(`decided ${new Date(b.decidedAt).toISOString()}`);
+    const keepHome = (b.keepHome && typeof b.keepHome === 'object' ? b.keepHome : undefined) as Record<string, unknown> | undefined;
+    if (keepHome) {
+      if (typeof keepHome.approveUrl === 'string') d.out(`keep home ${keepHome.approveUrl}`);
+      if (typeof keepHome.allowanceId === 'string') d.out(`allowance ${keepHome.allowanceId}`);
+      if (typeof keepHome.ownerToken === 'string') d.out(`owner token ${keepHome.ownerToken}`);
+      if (typeof keepHome.state === 'string') d.out(`keep home state ${keepHome.state}`);
+      if (typeof keepHome.message === 'string') d.out(keepHome.message);
+      d.out('keep the owner token and approve link: this is the only copy');
+    }
+    
     return 0;
   }
   throw new UsageError('grant takes pitch or status');
