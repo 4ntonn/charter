@@ -132,3 +132,18 @@ test('enforceWeb: a grant home is off until the grantee pays an hour, then on; a
   await pass();
   assert.deepEqual(h.calls.at(-1), ['g1', false], 'a block still takes it down');
 });
+
+test('enforceWeb: a lease turned off for a grant is turned back on when the grant ends unpaid', async () => {
+  const blocks = new WebBlocks();
+  const h = hosts(new Set());
+  const applied = new Map<string, boolean>();
+  let grant: 'on' | 'off' | undefined = 'off';
+  const pass = () => enforceWeb({ blocks, leases: () => [lease('g1', A), lease('p1', B)], web: h.web, applied, grantWeb: (id) => (id === A ? grant : undefined) });
+  await pass();
+  assert.deepEqual(h.calls, [['g1', false]], 'the live unpaid grant holds it off');
+  grant = undefined;
+  await pass();
+  assert.deepEqual(h.calls, [['g1', false], ['g1', true]], 'the grant ended unpaid: the running lease is ordinary again, not left off');
+  await pass();
+  assert.equal(h.calls.length, 2, 'not sent again');
+});
