@@ -196,6 +196,14 @@ export class GrantStore {
     return mine.some((g) => g.renewedByGrantee) ? 'on' : undefined;
   }
 
+  /** True when a grant on this home that was once live (approved or active) ended at or after `at`:
+   * a lease opened before then may have opened with WEB=0 for that grant, even if no minute pass
+   * ever told it off, so reconciliation still owes it an `on` once the grant is over. */
+  grantEndedAfter(homeId: string, at: number): boolean {
+    return this.all().some((g) => g.homeId === homeId && g.updatedAt >= at
+      && (g.state === 'completed' || g.state === 'ended_early' || g.state === 'stopped' || g.state === 'expired'));
+  }
+
   tokenOk(id: string, token: string): boolean {
     const g = this.grants.get(id);
     if (!g) return false;
