@@ -22,6 +22,8 @@ const USAGE = `usage:
   charter renew --lease <id> [--from <index>] --max-intervals <n> [--door <url>] [--json]
   charter status <leaseId> [--door <url>] [--json]
   charter referral <address> [--door <url>] [--json]
+  charter grant pitch --name <n> --keys <keys.pub> --pitch-file <file> [--image charter-home | charter-hermes] [--link <https url>] [--door <url>] [--json]
+  charter grant status <grantId> --token <grantToken> [--door <url>] [--json]
   charter address
 the door is --door, else CHARTER_DOOR_URL, else ${DEFAULT_DOOR}
 rent and renew pay the door over x402 (exact USDC on Base) from the hex key in the file CHARTER_KEY_FILE, at most
@@ -511,6 +513,93 @@ async function referralCommand(rest: string[], env: Env, d: CliDeps): Promise<nu
   return 0;
 }
 
+const GRANT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const GRANT_ERRORS: Record<string, string> = {
+  fund_closed: 'the fund is closed right now',
+  full: 'the queue is full right now',
+  already_granted: 'these keys already have a grant',
+  rate_limited: 'the door is rate limiting pitches; wait and try again later',
+};
+
+function readTextFile(file: string, what: string): string {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch (e) {
+    throw new Error(`${what} ${file} could not be read (${(e as NodeJS.ErrnoException).code ?? 'error'})`);
+  }
+}
+
+async function grantCommand(rest: string[], env: Env, d: CliDeps): Promise<number> {
+  const [sub, ...args] = rest;
+  if (sub === 'pitch') {
+    const { values, positionals } = parseArgs({
+      args,
+      options: { name: { type: 'string' }, keys: { type: 'string' }, 'pitch-file': { type: 'string' }, image: { type: 'string' }, link: { type: 'string' }, door: { type: 'string' }, json: { type: 'boolean' } },
+      allowPositionals: true,
+      strict: true,
+    });
+    if (positionals.length !== 0) throw new UsageError('grant pitch takes --name, --keys <file> and --pitch-file <file>');
+    const name = required(values.name, '--name').trim();
+    if (name.length < 1 || name.length > 80) throw new Error('the name is 1 to 80 characters');
+    const pitch = readTextFile(required(values['pitch-file'], '--pitch-file'), '--pitch-file').trim();
+    if (pitch.length < 1 || pitch.length > 2000) throw new Error('the pitch is 1 to 2000 characters');
+    const keyLines = readTextFile(required(values.keys, '--keys'), '--keys')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith('#'));
+    if (keyLines.some((l) => /PRIVATE KEY/.test(l))) throw new Error('that is a private key. Pass the PUBLIC key line only (the .pub file); nothing was sent');
+    const sshKeys = normalizeSshKeys(keyLines);
+    if (!sshKeys) throw new Error('give 1 to 8 SSH public keys, one public key line each starting with ssh-ed25519, ecdsa-sha2-nistp256/384/521 or ssh-rsa');
+    if (values.image !== undefined && !isHomeImage(values.image)) throw new Error('the image is charter-home or charter-hermes');
+    if (values.link !== undefined && (values.link.length > 200 || !/^https:\/\//.test(values.link) || !URL.canParse(values.link))) {
+      throw new Error('the link is optional, https:// only, at most 200 characters');
+    }
+    const c = await d.client({ doorUrl: doorUrl(values.door, env), maxTickMicro: maxTick(env) });
+    const a = await c.post('/v1/grants', { name, pitch, sshKeys, ...(values.image ? { image: values.image } : {}), ...(values.link ? { link: values.link } : {}) });
+    if (a.status !== 201 || typeof a.body?.grantId !== 'string' || typeof a.body?.grantToken !== 'string') {
+      const code = typeof a.body?.error === 'string' ? a.body.error.slice(0, 60) : `status ${a.status}`;
+      throw new Error(`${GRANT_ERRORS[code] ?? 'the door refused the pitch'} (${code}). Pitching is free; nothing was paid.`);
+    }
+    if (values.json) {
+      d.out(JSON.stringify({ grantId: a.body.grantId, grantToken: a.body.grantToken, next: String(a.body.next ?? '') }));
+      return 0;
+    }
+    d.out(`grant ${a.body.grantId}`);
+    d.out(`grant token ${a.body.grantToken}`);
+    d.out('keep the grant token: it is the only way to read the lease id later');
+    if (typeof a.body.next === 'string' && a.body.next) d.out(a.body.next);
+    return 0;
+  }
+  if (sub === 'status') {
+    const { values, positionals } = parseArgs({
+      args,
+      options: { token: { type: 'string' }, door: { type: 'string' }, json: { type: 'boolean' } },
+      allowPositionals: true,
+      strict: true,
+    });
+    if (positionals.length !== 1) throw new UsageError('grant status takes <grantId> and --token <grantToken>');
+    const grantId = positionals[0]!;
+    if (!GRANT_ID.test(grantId)) throw new Error('a grantId is letters, digits, - and _ only');
+    const token = required(values.token, '--token').trim();
+    if (token.length < 1) throw new Error('the grantToken is the one the pitch returned');
+    const c = await d.client({ doorUrl: doorUrl(values.door, env), maxTickMicro: maxTick(env) });
+    const a = await c.get(`/v1/grants/${grantId}`, { 'x-grant-token': token });
+    if (a.status === 403) throw new Error('the token does not match this grant (status 403). Use the grantToken the pitch returned.');
+    if (a.status === 404) throw new Error('the door does not know this grant (status 404)');
+    if (a.status !== 200) throw new Error(`the grant read answered ${a.status} ${String(a.body?.error ?? '')}`.trimEnd());
+    if (values.json) {
+      d.out(JSON.stringify(a.body));
+      return 0;
+    }
+    const b = (a.body && typeof a.body === 'object' ? a.body : {}) as Record<string, unknown>;
+    d.out(`grant ${typeof b.grantId === 'string' ? b.grantId : grantId}`);
+    if (typeof b.state === 'string') d.out(`state ${b.state}`);
+    if (typeof b.leaseId === 'string') d.out(`lease ${b.leaseId}`);
+    return 0;
+  }
+  throw new UsageError('grant takes pitch or status');
+}
+
 function addressCommand(rest: string[], env: Env, d: CliDeps): number {
   parseArgs({ args: rest, options: {}, strict: true });
   d.out(privateKeyToAccount(keyFrom(env)).address);
@@ -540,6 +629,7 @@ export async function runCli(argv: string[], env: Env, deps: Partial<CliDeps> = 
     if (cmd === 'renew') return await renewCommand(rest, env, d);
     if (cmd === 'status') return await statusCommand(rest, env, d);
     if (cmd === 'referral') return await referralCommand(rest, env, d);
+    if (cmd === 'grant') return await grantCommand(rest, env, d);
     if (cmd === 'address') return addressCommand(rest, env, d);
     d.err(USAGE);
     return 2;
