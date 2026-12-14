@@ -564,4 +564,18 @@ test('grant status reads the owner view with the token, and a wrong token exits 
   const bad = await cli(['grant', 'status', 'g1', '--token', 'wrong'], {}, door, clock);
   assert.equal(bad.code, 1);
   assert.match(bad.err, /token does not match/);
+  assert.match(bad.err, /bad_token/);
+});
+
+test('grant status text view prints the keep-home link and owner fields', async () => {
+  const clock = { t: 1_000_000 };
+  const grant = { grantId: 'g1', state: 'active', name: 'me', image: 'charter-home', paidHours: 100, leaseId: LEASE, keepHome: { allowanceId: 'a1', ownerToken: 'own', approveUrl: 'https://charterhome.dev/allow?id=a1', state: 'waiting', message: 'send this to your person' } };
+  const door = fakeDoor({ clock, grant });
+  const r = await cli(['grant', 'status', 'g1', '--token', 'tok'], {}, door, clock);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /^name me$/m);
+  assert.match(r.out, /^paid hours 100$/m);
+  assert.match(r.out, /^keep home https:\/\/charterhome\.dev\/allow\?id=a1$/m);
+  assert.match(r.out, /^owner token own$/m);
+  assert.match(r.out, /only copy/);
 });
