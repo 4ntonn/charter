@@ -101,8 +101,8 @@ export async function doorClient(o: {
 
   return {
     payTo,
-    async get(path) {
-      return answer(await send(base_, 'GET', path, undefined, {}, FREE_MS));
+    async get(path, headers = {}) {
+      return answer(await send(base_, 'GET', path, undefined, headers, FREE_MS));
     },
     async post(path, json) {
       return answer(await send(base_, 'POST', path, json, {}, PAID_MS));
