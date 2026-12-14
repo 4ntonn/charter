@@ -601,7 +601,7 @@ async function grantCommand(rest: string[], env: Env, d: CliDeps): Promise<numbe
     if (typeof b.paidHours === 'number') d.out(`paid hours ${b.paidHours}`);
     if (typeof b.summary === 'string') d.out(`summary ${b.summary}`);
     if (typeof b.reason === 'string') d.out(`reason ${b.reason}`);
-    if (typeof b.decidedAt === 'number') d.out(`decided ${new Date(b.decidedAt).toISOString()}`);
+    if (typeof b.decidedAt === 'number') { const decided = new Date(b.decidedAt); d.out(`decided ${Number.isFinite(b.decidedAt) && !Number.isNaN(decided.getTime()) ? decided.toISOString() : String(b.decidedAt)}`); }
     const keepHome = (b.keepHome && typeof b.keepHome === 'object' ? b.keepHome : undefined) as Record<string, unknown> | undefined;
     if (keepHome) {
       if (typeof keepHome.approveUrl === 'string') d.out(`keep home ${keepHome.approveUrl}`);
