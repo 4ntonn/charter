@@ -338,7 +338,7 @@ async function main(): Promise<void> {
     () =>
       void enforceWeb({
         blocks: webBlocks,
-        leases: () => ledger.all().map((l) => ({ leaseId: l.leaseId, stopped: l.stopped, http: l.offer.home?.http === true, openedAt: l.createdAt, ...(l.homeId ? { homeId: l.homeId } : {}) })),
+        leases: () => ledger.all().map((l) => ({ leaseId: l.leaseId, stopped: l.stopped, http: l.offer.home?.http === true, openedAt: l.webDecidedAt ?? l.createdAt, ...(l.homeId ? { homeId: l.homeId } : {}) })),
         web: async (leaseId, on) => {
           const api = apiOf(offerOfSnapshot(ledger.get(leaseId)!.offer));
           if (!api.web) throw new Error('this host client cannot turn a web address off');
