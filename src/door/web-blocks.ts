@@ -109,8 +109,9 @@ export async function enforceWeb(d: {
     if (l.stopped || !l.http || !l.homeId) continue;
     const blocked = blocks.get(l.homeId);
     const grant = d.grantWeb(l.homeId);
-    // A home neither blocked nor on a grant is left as it opened.
-    if (blocked === undefined && grant === undefined) continue;
+    // A home neither blocked nor on a grant is left as it opened, unless a grant that has since
+    // ended unpaid is what turned this lease off: then it is told on again, as an ordinary lease.
+    if (blocked === undefined && grant === undefined && d.applied.get(l.leaseId) !== false) continue;
     const on = blocked !== true && grant !== 'off';
     // Never told anything: the host's state is unknown — a lease opened on a blocked home starts
     // WEB=0, and a restart wipes `applied` before the first pass — so send the desired state once
