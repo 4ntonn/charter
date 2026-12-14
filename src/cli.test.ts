@@ -579,3 +579,14 @@ test('grant status text view prints the keep-home link and owner fields', async 
   assert.match(r.out, /^owner token own$/m);
   assert.match(r.out, /only copy/);
 });
+
+test('grant status survives a non-finite decidedAt and still prints keep-home', async () => {
+  const clock = { t: 1_000_000 };
+  const grant = { grantId: 'g1', state: 'active', decidedAt: Number.POSITIVE_INFINITY, keepHome: { allowanceId: 'a1', ownerToken: 'own', approveUrl: 'https://charterhome.dev/allow?id=a1', state: 'waiting', message: 'send this to your person' } };
+  const door = fakeDoor({ clock, grant });
+  const r = await cli(['grant', 'status', 'g1', '--token', 'tok'], {}, door, clock);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /^decided Infinity$/m);
+  assert.match(r.out, /^keep home https:\/\/charterhome\.dev\/allow\?id=a1$/m);
+  assert.match(r.out, /^owner token own$/m);
+});
