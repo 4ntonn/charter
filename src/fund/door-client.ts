@@ -16,7 +16,7 @@ const FREE_MS = 20_000;
 /** `paid`: micro-USDC this call signed, on a 2xx answer (what an `exact` payment settles). */
 export interface Answer { status: number; body: any; tx?: string; paid?: bigint }
 export interface DoorClient {
-  get(path: string): Promise<Answer>;
+  get(path: string, headers?: Record<string, string>): Promise<Answer>;
   /** A free POST: nothing is signed, whatever the door answers. */
   post(path: string, json: unknown): Promise<Answer>;
   pay(path: string, json: unknown): Promise<Answer>;
